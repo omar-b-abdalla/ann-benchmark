@@ -2,6 +2,8 @@
 
 CS245 (Databases) course project, KAUST, Fall 2026. By Omar Abdalla.
 
+The course's project description is in [`docs/project-handout.pdf`](docs/project-handout.pdf).
+
 The full write-up is [`report/report.pdf`](report/report.pdf). The headline run, on all of SIFT1M (one million vectors), is in [`results/sift1m_n1000000/`](results/sift1m_n1000000/):
 
 ![Recall against speed and memory on SIFT1M](results/sift1m_n1000000/sift1m_n1000000_d128_k10_target0.95.png)
