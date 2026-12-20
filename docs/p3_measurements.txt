@@ -1,0 +1,31 @@
+faiss 1.16.0, numpy 2.5.5, threads 1, seed 0
+
+a. Memory, uniform n=100,000, d=128: measured serialized bytes vs arithmetic
+   LSH arithmetic = n*nbits/8 (codes) + nbits*d*4 (projection) + d*4 (mean)
+   nbits      codes   projection   arithmetic     measured   gap bytes   gap %
+      64    800,000       32,768      833,280      833,435         155  0.019%
+     128  1,600,000       65,536    1,666,048    1,666,203         155  0.009%
+     256  3,200,000      131,072    3,331,584    3,331,739         155  0.005%
+     512  6,400,000      262,144    6,662,656    6,662,811         155  0.002%
+    1024 12,800,000      524,288   13,324,800   13,324,955         155  0.001%
+    2048 25,600,000    1,048,576   26,649,088   26,649,243         155  0.001%
+    4096 51,200,000    2,097,152   53,297,664   53,297,819         155  0.000%
+   IVFFlat nlist=1024: n*(4d+8) = 52,000,000 + nlist*d*4 = 524,288 -> 52,524,288; measured 52,532,619; gap 8,331 bytes (0.016%)
+   (the gap includes one list size per cell: nlist*8 = 8,192 bytes)
+
+b. IVF on clustered n=100,000, 1,000 queries, nlist=1024, single-query mode
+   list sizes: min 1, median 95, max 232, mean 97.7; sum(size^2)/sum(size)/mean = 1.062
+   nprobe  recall  quantizer us/query  full us/query  quantizer share  fraction scanned  nprobe/nlist  ratio
+        1  0.2830                 9.7           11.6            83.5%            0.0010        0.0010   1.05
+       16  0.8773                12.1           33.0            36.7%            0.0156        0.0156   1.00
+      128  0.9987                28.2          181.7            15.5%            0.1237        0.1250   0.99
+     1024  1.0000                54.6         1450.0             3.8%            1.0000        1.0000   1.00
+
+c. QPS max/min ratio per method, from the benchmark CSVs at n=100,000
+   uniform   exact     max/min: median 1.033, worst 1.033 over 1 rows
+   uniform   lsh       max/min: median 1.009, worst 1.214 over 7 rows
+   uniform   ivf_flat  max/min: median 1.034, worst 1.212 over 11 rows
+   clustered exact     max/min: median 1.051, worst 1.051 over 1 rows
+   clustered lsh       max/min: median 1.004, worst 1.056 over 7 rows
+   clustered ivf_flat  max/min: median 1.052, worst 3.264 over 11 rows
+

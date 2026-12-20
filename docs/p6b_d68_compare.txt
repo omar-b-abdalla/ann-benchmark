@@ -1,0 +1,68 @@
+old: results/archive/p6b/before_d68/sift1m_n1000000/sift1m_n1000000_d128_k10.csv
+new: results/sift1m_n1000000/sift1m_n1000000_d128_k10.csv  (70 points)
+recall identical at every point: True
+
+LSH builds (train + add), seconds
+  method         nbits      old      new
+  lsh               64    0.209    0.144
+  lsh              128    0.173    0.126
+  lsh              256    0.411    0.191
+  lsh              512    1.372    0.343
+  lsh             1024    2.309    0.713
+  lsh             2048    5.191    1.517
+  lsh             4096  131.518    3.365
+  lsh_uncentred     64    2.928    0.133
+  lsh_uncentred    128    0.156    0.101
+  lsh_uncentred    256    0.215    0.169
+  lsh_uncentred    512    0.827    0.344
+  lsh_uncentred   1024    2.472    0.715
+  lsh_uncentred   2048    5.032    1.435
+  lsh_uncentred   4096  133.488    3.394
+
+Other builds (first row of each method), seconds: old -> new
+  exact               0.2 ->      0.0
+  ivf_flat           15.9 ->     12.7
+  ivf_pq             31.5 ->     31.2
+  ivf_pq_rerank      31.6 ->     31.3
+  hnsw              338.2 ->    328.6
+
+QPS new / old over all rows of a method: median [min, max]
+  exact          rows= 1  1.130 [1.130, 1.130]
+  lsh            rows= 7  1.011 [0.998, 1.080]
+  lsh_uncentred  rows= 7  1.013 [0.996, 1.044]
+  ivf_flat       rows=13  1.055 [1.000, 1.158]
+  ivf_pq         rows=13  0.997 [0.982, 1.010]
+  ivf_pq_rerank  rows=20  0.985 [0.963, 1.015]
+  hnsw           rows= 9  1.022 [1.014, 1.032]
+
+Fastest setting with recall >= 0.90: QPS old -> new (new/old)
+  exact          none=0       102 ->      115  (1.130)
+  lsh            never reaches 0.90
+  lsh_uncentred  never reaches 0.90
+  ivf_flat       nprobe=32     7,132 ->    7,452  (1.045)
+  ivf_pq         never reaches 0.90
+  ivf_pq_rerank  nprobe=32     7,404 ->    7,182  (0.970)
+  hnsw           efSearch=32    12,553 ->   12,824  (1.022)
+  new IVF-Flat / IVF+PQ+rerank: 1.038
+
+Fastest setting with recall >= 0.95: QPS old -> new (new/old)
+  exact          none=0       102 ->      115  (1.130)
+  lsh            never reaches 0.95
+  lsh_uncentred  never reaches 0.95
+  ivf_flat       nprobe=64     3,959 ->    4,334  (1.095)
+  ivf_pq         never reaches 0.95
+  ivf_pq_rerank  nprobe=64     4,981 ->    4,910  (0.986)
+  hnsw           efSearch=64     7,035 ->    7,217  (1.026)
+  new IVF-Flat / IVF+PQ+rerank: 0.883
+
+Hollow main-sweep points (63 per run)
+  D61 (current)      old: 1  hnsw efSearch=10
+  D61 (current)      new: 0  
+  D45 (old max/min)  old: 8  ivf_flat nprobe=16, ivf_flat nprobe=64, ivf_pq nprobe=2, ivf_pq nprobe=8, ivf_pq nprobe=16, ivf_pq_rerank nprobe=8, hnsw efSearch=10, hnsw efSearch=64
+  D45 (old max/min)  new: 1  ivf_flat nprobe=4096
+
+Scale ratio QPS(1M) / QPS(100k) at 0.90, merged 100k: results/sift1m_n100000/sift1m_n100000_d128_k10.csv
+  exact          0.085 -> 0.096
+  ivf_flat       0.403 -> 0.421
+  ivf_pq_rerank  0.558 -> 0.542
+  hnsw           0.629 -> 0.642

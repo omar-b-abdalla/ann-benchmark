@@ -1,0 +1,12 @@
+sift1m, n=1,000,000, d=128, k=10, 1,000 queries, 1 search thread, single-query timing
+Fastest setting with recall@10 >= 0.95 (main sweep of each method)
+method          setting           recall       QPS       MB  note
+Exact           no knob           1.0000       115   512.00
+LSH             never reaches 0.95; best recall 0.7193 at nbits=4096
+LSH uncentred   never reaches 0.95; best recall 0.7356 at nbits=4096
+IVF-Flat        nprobe=64         0.9693     4,334   522.13
+IVF+PQ          never reaches 0.95; best recall 0.5844 at nprobe=256
+IVF+PQ+rerank   nprobe=64         0.9580     4,910   605.37
+HNSW            efSearch=64       0.9816     7,217   784.11
+Noisy timing (hollow markers): 0 of 63 main-sweep points in panels (a) and (b); 0 of 4 points in panel (c)
+Under the old max/min rule (D45): 1 of 63 main-sweep points in panels (a) and (b); 0 of 4 points in panel (c)

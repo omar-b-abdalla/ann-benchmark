@@ -1,0 +1,21 @@
+SIFT n=1,000,000, d=128, train sample 262,144, faiss 1.16.0, 1 thread; Mac RAM 16 GiB
+   one-shot projection buffer at 2048 bits: n x nbits x 4 bytes = 8.2 GB
+   one-shot projection buffer at 4096 bits: n x nbits x 4 bytes = 16.4 GB
+columns: train and add wall seconds; this process's peak resident memory; system swap used before the build -> its peak; pages swapped out during the build (vm_stat Swapouts)
+
+1. fresh process, 64 bits (nothing large built before)
+   uncentred 64 bits                  train   0.000 s  add    0.077 s  RSS peak   1,494 MB  swap 18,195 -> peak 18,195 MB  swapouts         0
+   centred 64 bits                    train   0.011 s  add    0.120 s  RSS peak   1,494 MB  swap 18,195 -> peak 18,195 MB  swapouts         0
+
+2. one-shot add, as in the benchmark
+   centred 2048 bits                  train   0.003 s  add   38.509 s  RSS peak   3,131 MB  swap 18,195 -> peak 22,160 MB  swapouts   752,780
+   centred 4096 bits                  train   0.320 s  add  151.303 s  RSS peak   6,826 MB  swap 21,725 -> peak 30,918 MB  swapouts 2,394,524
+
+3. right after the 4096-bit build
+   uncentred 64 bits                  train   0.005 s  add    2.864 s  RSS peak   1,731 MB  swap 14,492 -> peak 14,492 MB  swapouts    56,030
+
+4. add in chunks of 100,000 rows (buffer 1.64 GB)
+   centred 4096 bits, chunked         train   0.657 s  add    8.802 s  RSS peak   2,790 MB  swap 14,026 -> peak 14,026 MB  swapouts    25,911
+   codes identical to the one-shot add: True (512,000,000 bytes)
+
+peak resident memory of this process over all builds: 7.2 GB

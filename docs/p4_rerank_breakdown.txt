@@ -1,0 +1,27 @@
+clustered n=100,000, nlist=1024, nprobe=32, m=16, nbits=8, 1,000 queries, 1 thread (faiss omp max threads 1), AC power
+full index: 3,101 codes scanned per query on average; re-rank factor 10, so the base index is asked for k=100
+each raw timing: median of 5 rounds, each round the median of 5 passes; derived rows use those medians; [min .. max] = the row in each round alone
+
+raw timings, us per query
+   IVF+PQ, k=10                                          63.30          [  57.71 ..   66.27]
+   IVF+PQ, k=100                                         75.63          [  71.08 ..   79.70]
+   IVF+PQ+rerank, k=10, factor 10                        83.06          [  82.40 ..   95.86]
+   IVF-Flat, k=10 (reference)                            62.91          [  61.65 ..   66.53]
+
+control 2: one vector per list, cost of one more probed list, us
+   IVF+PQ   (table assembly + overhead + 1 code)          0.62          [   0.58 ..    0.68]
+   IVF-Flat (overhead + 1 full vector)                    0.05          [   0.01 ..    0.07]
+   difference = table assembly per list                   0.57          [   0.53 ..    0.64]
+
+breakdown of IVF+PQ+rerank, us per query, share of the total
+   (a) coarse search, 32 nearest centroids               14.02   16.9%  [  13.62 ..   14.77]
+       per-query table (query x PQ centroids)            14.86   17.9%  [  12.96 ..   15.52]
+   (b) per-list table assembly, 32 lists                 18.28   22.0%  [  17.11 ..   20.42]
+       per-list overhead, 32 lists                        1.63    2.0%  [   0.23 ..    2.30]
+   (c) scanning 3,101 codes (4.68 ns each)               14.51   17.5%  [  10.14 ..   17.48]
+   (d.i) keeping 100 results instead of 10               12.32   14.8%  [   8.75 ..   19.52]
+   (d.ii) 100 exact distances + final sort                7.43    8.9%  [   6.86 ..   16.17]
+   total (IVF+PQ+rerank)                                 83.06  100.0%  [  82.40 ..   95.86]
+
+cost per exact candidate: 74 ns [69 .. 162]
+caveat: every row except the raw timings is a difference of medians; the per-list rows also hold one code or one vector scanned per list

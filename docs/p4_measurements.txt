@@ -1,0 +1,24 @@
+faiss and numpy as in env.json; threads 1; seed 0
+
+a. HNSW efConstruction rule, uniform, M=32, 1 build thread
+   efConstruction= 40: recall@10 at efSearch=64 = 0.7415; build 1.0 s at 20k, 9.0 s at 100k (n^1.38); 1M projected 3.6 min (power law), 1.8 min (n log n)
+   efConstruction=200: recall@10 at efSearch=64 = 0.8170; build 3.4 s at 20k, 38.6 s at 100k (n^1.51); 1M projected 20.8 min (power law), 7.7 min (n log n)
+   rule: gain +0.0755 (needs > 0.02), projected 1M build at 200 = 20.8 min (needs < 30) -> efConstruction = 200
+
+b. PQ sensitivity, clustered n=20,000, 200 queries, nbits=8, nprobe = nlist
+   m   bytes/code  recall@10   memory MB   serialized MB   table MB
+    8           8     0.6030        4.91            0.72       4.19
+   16          16     0.7080        9.27            0.88       8.39
+   32          32     0.8620       17.97            1.20      16.78
+
+c. Coarse centroids, clustered n=100,000, same training sample and seed
+   nlist=1024, train_size=65,536: identical True, max abs difference 0.00e+00
+
+d. Memory at n=100,000, clustered, from results/clustered_n100000/clustered_n100000_d128_k10.csv
+   method          arithmetic MB  measured MB  serialized MB   gap %   arithmetic
+   exact                  51.20        51.20          51.20   0.00%   n*d*4
+   ivf_flat               52.52        52.53          52.53   0.02%   n*(4d+8) + nlist*d*4
+   ivf_pq                 19.83        19.84           3.06   0.04%   n*(m+8) + nlist*d*4 + codebooks + table nlist*m*256*4
+   ivf_pq_rerank          71.03        71.04          54.26   0.01%   ivf_pq + n*d*4 (flat copy)
+   hnsw                   78.41        78.41          78.41  -0.00%   n*(512 + 2M*4 + upper links + 12)
+

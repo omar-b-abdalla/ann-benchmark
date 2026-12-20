@@ -1,0 +1,367 @@
+% CS245 project report. Build with `make report` from the repository root.
+% Every number comes from generated/numbers.tex (scripts/report_assets.py); `make report` fails
+% if a digit is typed by hand outside the allow-list in annbench/report_numbers.py.
+\documentclass[sigconf,nonacm]{acmart}
+
+\settopmatter{printacmref=false}
+
+\input{generated/numbers.tex}
+
+% Let floats take most of a page, so two wide figures can share one.
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\dbltopfraction}{0.9}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.8}
+\renewcommand{\dblfloatpagefraction}{0.8}
+\setcounter{topnumber}{3}
+\setcounter{dbltopnumber}{3}
+
+\begin{document}
+
+\title{Recall, Speed and Memory of Approximate Nearest Neighbor Indexes}
+\subtitle{CS245 course project}
+
+\author{Omar Bahaeldin Abdalla}
+\affiliation{%
+  \institution{King Abdullah University of Science and Technology}
+  \city{Thuwal}
+  \country{Saudi Arabia}}
+
+\maketitle
+
+% ---------------------------------------------------------------------------------------------
+\section{Introduction}
+\label{sec:intro}
+
+Approximate nearest neighbor (ANN) indexes give up a little accuracy to answer similarity
+queries much faster, or in much less memory, than an exact scan. A nearest neighbor query asks
+for the $k$ database vectors closest to a query vector in Euclidean distance, and recall@$k$ is
+the share of the true $k$ nearest neighbors that a method returns. Every ANN method therefore
+sits somewhere on three axes: recall, speed in queries per second (QPS), and the memory its
+index takes. This report measures where six methods from four families sit on these axes and
+explains why they sit there.
+
+The study covers six methods: an exact scan, locality-sensitive hashing
+(LSH), an inverted file (IVF) over full vectors, IVF with product quantization (PQ), IVF+PQ with
+exact re-ranking, and the HNSW graph. All six come from the FAISS library
+\cite{douze2026faiss}; the data generation, ground truth, timing and plots are our own code. We
+run them on uniform random data, on clustered synthetic data and on the SIFT1M image
+descriptors, at \numN{} vectors and, for SIFT, also at \numNMillion. All numbers come from
+single-threaded search, one query at a time, on one laptop. The report does not measure batched
+or multi-threaded search, GPUs, inserts after the build, or disk-resident indexes; it only
+discusses the methods the benchmark leaves out.
+
+\begin{figure*}[t]
+  \includegraphics[width=\textwidth]{generated/fig_recall_row.pdf}
+  \caption{Speed against recall at $n=\numN$, the median of \numRunsMerged{} runs; up and right
+  is better, and the dotted line is the target recall \numTarget. The approximate methods beat
+  the exact scan by a wide margin on clustered data and SIFT, but not on uniform data.}
+  \label{fig:row}
+\end{figure*}
+
+\begin{figure*}[t]
+  \includegraphics[width=\textwidth]{generated/fig_sift_million.pdf}
+  \caption{SIFT1M at $n=\numNMillion$: speed and memory against recall, the fastest setting of
+  each method at recall \numTarget, and build time. At the target, IVF-Flat and IVF+PQ+rerank
+  count as tied: they differ by \numMillionTiePercent\% in a single run, while between-run
+  variation at $n=\numN$ was up to \numBetweenRunPercent\%. Memory is the in-RAM index size; the
+  rerank-factor sweep is not shown, and panel (d) shows LSH at \numLshBitsMin, \numLshBitsShown{}
+  and \numLshBitsMax{} bits only.}
+  \label{fig:million}
+\end{figure*}
+
+% ---------------------------------------------------------------------------------------------
+\section{Methods}
+\label{sec:methods}
+
+Each method is a FAISS \txtFaiss{} index behind one small Python class with the same interface:
+train, add, set the search knob, search and report memory. Table~\ref{tab:params} lists the
+build parameters and the knob each method sweeps. The descriptions below follow the original
+papers, a tutorial series and a textbook \cite{briggs2023faiss, bruch2024foundations}. Every
+design choice and its reason is recorded in the decision log of the submitted code.
+
+\begin{table*}[t]
+  \caption{Build parameters at both sizes, the knob each method sweeps from low recall to
+  near-exact, and the reason for each.}
+  \label{tab:params}
+  \small
+  \input{generated/params_table.tex}
+\end{table*}
+
+\paragraph{Exact scan} The exact scan computes the distance from the query to every database
+vector and keeps the $k$ smallest. Its cost grows linearly with $n$, and its recall is always
+one. It is the baseline that every approximate method must beat.
+
+\paragraph{LSH} Random-hyperplane LSH \cite{charikar2002similarity} turns each vector into a
+binary code. Each bit records on which side of a random hyperplane the vector lies, so two
+vectors at a small angle agree on most bits. We subtract the mean of the training sample first,
+because hyperplanes through the origin split data that lies far from the origin badly. A
+query is compared with every stored code by Hamming distance, the number of bits that differ,
+and the $k$ closest codes are returned without exact re-ranking. The knob is the code length,
+and each length needs a new index; on SIFT we also run an uncentred variant.
+
+\paragraph{IVF-Flat} An inverted file splits the base into cells. Training runs k-means on the
+sample to place nlist centroids, and each vector is stored in full in the list of its nearest
+centroid. A query first finds its nprobe nearest centroids, the coarse search, and then compares
+itself exactly with every vector in those lists. The knob nprobe runs from one cell to all
+nlist cells, a full scan.
+
+\paragraph{IVF+PQ} Product quantization \cite{jegou2011pq} compresses what each list stores.
+The residual of a vector, its difference from the cell centroid, is cut into $m=\numPqM$
+sub-vectors of \numPqSubDim{} dimensions, and each sub-vector is replaced by the index of the
+nearest of \numPqCentroids{} learned sub-centroids. A vector thus takes \numPqBytes{} bytes
+instead of \numVectorBytes. The search estimates distances from lookup tables and never computes
+an exact one, so recall stays below one even when every cell is probed.
+
+\paragraph{IVF+PQ+rerank} This method wraps the same IVF+PQ index in a refinement step that
+also keeps every full vector. IVF+PQ proposes factor~$\times\ k$ candidates, their exact
+distances are computed, and the $k$ nearest are returned. The main sweep varies nprobe at factor
+\numRerankFactor; a second sweep varies the factor at a fixed nprobe. The price is the
+memory of both the codes and the full vectors.
+
+\paragraph{HNSW} HNSW \cite{malkov2020hnsw} links the vectors into a layered proximity graph.
+Vectors are inserted one at a time, and each is linked to up to $M$ near neighbors already in
+the graph; higher layers hold fewer vectors and longer links. A search descends greedily through
+the upper layers and then explores the bottom layer while it keeps the efSearch best candidates
+found so far. There is no training, and the knob is efSearch.
+
+% ---------------------------------------------------------------------------------------------
+\section{Experimental setup}
+\label{sec:setup}
+
+\begin{figure*}[t]
+  \includegraphics[width=\textwidth]{generated/fig_nlist.pdf}
+  \caption{The three IVF methods on SIFT at $n=\numN$ with \numNlistExpSmall,
+  \numNlistExpMiddle{} and \numNlistExpLarge{} cells; darker means more cells. Top: speed
+  against recall. Bottom: the share of cells probed against recall. More cells reach the same
+  recall while probing a smaller share of the base. However, a full scan gets slower with more
+  cells.}
+  \label{fig:nlist}
+\end{figure*}
+
+All runs used one \txtCpu{} laptop with \numPerformanceCores{} performance and
+\numEfficiencyCores{} efficiency cores and \numRamGib{}~GiB of memory, under macOS \txtMacos.
+The software was Python \txtPython, NumPy \txtNumpy, FAISS \txtFaiss{} and Matplotlib
+\txtMatplotlib, with every version pinned in the lock file. The laptop ran on mains power with
+Low Power Mode off, and other applications were open but idle. Each run records these facts in
+its results folder, so every number can be traced to its machine.
+
+The uniform data is drawn from the unit cube, and the clustered data from a mixture of
+\numClusters{} Gaussians that live in a \numIntrinsicDim-dimensional subspace and are embedded
+in the full space with noise of standard deviation \numClusterNoise. SIFT uses a seeded random
+subset of \numN{} base vectors and, at the large size, all \numNMillion. Every dataset has
+$d=\numD$, $k=\numK$ and \numQueries{} queries. The ground truth is our own exact NumPy search in
+double precision, with ties broken by the lower id. Against the official SIFT file,
+\numGtDifferingMillion{} of our \numGtComparedMillion{} top-10 lists at \numNMillion{} differ,
+and all \numGtTiesMillion{} differences are ties, equal distances listed in another order; at
+\numN{} the same check finds \numGtDifferingHundredK{} differences, again all ties. This shows
+that our recall is measured against correct neighbors.
+
+QPS is measured with one query per search call and \numSearchThreads{} search thread, as in
+ANN-Benchmarks \cite{aumuller2020annbenchmarks}. One untimed warm-up pass gives the ids for
+recall; then \numRepeats{} timed repeats each run whole passes over the queries for at least
+\numWindowSeconds~s, and we report the median QPS. Only the search call is timed. To verify the
+single thread, every row records CPU time divided by wall time; a value near one means one busy
+core. Over \numCpuWallRows{} measured rows the ratio lies between \numCpuWallMin{} and
+\numCpuWallMax, and the \numCpuWallBelow{} rows below \numNoisyCpuWall{} are marked as noisy.
+Each search call from Python also costs a fixed \numOverheadUs~\textmu s, measured on an index
+that holds a single vector. At the settings chosen at recall \numTarget, this is at most
+\numOverheadShareTargetPercent\% of a query's time, and \numOverheadSharePercent\% at our
+fastest point overall (\numFastestUs~\textmu s per query). The overhead is the same for every
+method, so it cannot change their ranking. All six methods run in FAISS behind the same Python
+wrapper, so speed differences come from the algorithms, not from different implementations,
+and no calibration between libraries is needed. Builds use \numBuildThreads{} thread, and training and adding are timed
+separately.
+
+Every experiment at $n=\numN$ was run \txtRunsMerged{} times, and for each setting we report
+the middle of the \txtRunsMerged{} QPS values. Each of those values is itself the median of
+\txtRepeats{} timed repeats. The \numNMillion{} run was done once, and between-run variation at \numN{} was
+up to \numBetweenRunPercent\%. A merged point is drawn hollow when its run medians differ by
+more than \numRunSpreadPercent\%. A single-run point is hollow when its CPU-to-wall ratio is
+below \numNoisyCpuWall{} or its second-fastest repeat beats the second-slowest by more than
+\numSpreadPercent\%. No point is dropped.
+
+Memory is the in-RAM size of the index: its serialized size plus any structure FAISS rebuilds
+when it loads the index. Only IVF+PQ rebuilds one, its precomputed distance table of
+\numPqTableMbHundredK~MB at \numN{} and \numPqTableMbMillion~MB at \numNMillion, and we include
+it. One MB is a million bytes, and the Python interpreter is not counted. This measure is fair
+because it counts, for every method, exactly what the index needs in memory to answer queries.
+
+% ---------------------------------------------------------------------------------------------
+\section{Results}
+\label{sec:results}
+
+\begin{figure}[t]
+  \includegraphics[width=\columnwidth]{generated/fig_scale.pdf}
+  \caption{SIFT at $n=\numN$ (faded) and $n=\numNMillion$ (solid), with the colours and markers
+  of Figure~\ref{fig:million}. When $n$ grows tenfold, the exact scan keeps \numScaleExact{}
+  of its QPS at recall \numTarget, IVF-Flat \numScaleFlat, IVF+PQ+rerank \numScaleRerank{} and
+  HNSW \numScaleHnsw.}
+  \label{fig:scale}
+\end{figure}
+
+On clustered and real data,
+the same order appears at the target recall of \numTarget: HNSW is the fastest, IVF-Flat and
+the re-ranked IVF+PQ follow, and the exact scan is the slowest, while LSH and plain IVF+PQ never
+reach the target. Uniform data breaks this order, as Section~\ref{sec:discussion} explains.
+
+% ---------------------------------------------------------------------------------------------
+\section{Discussion}
+\label{sec:discussion}
+
+\paragraph{Uniform versus structured data} On uniform random data, no approximate method
+beats brute force by a meaningful margin. At the target recall of \numTarget, the fastest method,
+IVF-Flat, reaches \numUniformFlatQps{} QPS, only \numUniformFlatOverExact{} times the exact
+scan's \numUniformExactQps, and only by probing \numUniformFlatNprobe{} of its \numNlist{}
+cells; HNSW is slower than brute force, at \numUniformHnswQps{} QPS. On SIFT~\txtSmall, in
+contrast, IVF-Flat and HNSW are about \numSiftFlatTimesExact{} and \numSiftHnswTimesExact{}
+times faster than the exact scan (Figure~\ref{fig:row}). The reason is that in \numD{} uniform
+dimensions the distances from a query to all points concentrate around the same value, so the
+true neighbors are barely closer than any other point \cite{beyer1999nearest}. Our
+distance-ratio diagnostic, the median over queries of the mean distance to all base vectors
+divided by the distance to the $k$-th neighbor, is \numRatioUniform{} on uniform data but
+\numRatioSift{} on SIFT and \numRatioClustered{} on clustered data. An index exploits this gap,
+which real data has because of its clusters and low intrinsic dimension; uniform data
+has none, so it is the worst case for every method.
+
+\paragraph{Hashing} LSH never reaches the target on any dataset, even with
+\numLshBitsMax-bit codes. Random-hyperplane LSH \cite{charikar2002similarity} stores one bit per
+hyperplane, the side on which a vector falls, so vectors at a small angle agree on most bits; our
+version compares the query's code with every stored code instead of using hash buckets. At
+\numLshBitsMax{} bits its best recall on SIFT is \numLshBestSift{} at \txtSmall{} and
+\numLshBestSiftMillion{} at \txtLarge; an uncentred variant overtakes it only at
+\numLshBitsMax{} bits, with \numLshUncentredBestSift{} and \numLshUncentredBestMillion. Its codes take \numLshCodeBytes{} bytes per vector, as
+much as the raw vectors, and at \txtLarge{} it is slower than the exact scan
+(\numMillionLshQps{} against \numMillionExactQps{} QPS). Two limits explain this. The codes
+estimate the angle between vectors, not their Euclidean distance, so even exact angles give at
+most \numLshAngleCeiling{} recall on SIFT for our centred variant (at $n=\numLshCeilingN$);
+moreover, the estimate sharpens only slowly as bits are added. The field moved away from LSH for
+in-memory search because random, data-independent projections cannot use the structure that
+quantization and graphs exploit, and for the same memory those methods reach much higher recall
+at much higher speed.
+
+\paragraph{Partitioning} The number of cells (nlist) trades how well the cells fit the
+data against the fixed work that each query pays. More cells are smaller and tighter, so the
+same recall needs a smaller share of the base: \numNlistBestNprobeSmall{} of \numNlistExpSmall{}
+cells, \numNlistBestNprobeMiddle{} of \numNlistExpMiddle{} or \numNlistBestNprobeLarge{} of
+\numNlistExpLarge{} reach \numTarget{} on SIFT~\txtSmall{} (Figure~\ref{fig:nlist}). At this low
+nprobe the saving wins: the fastest settings give \numNlistBestQpsSmall,
+\numNlistBestQpsMiddle{} and \numNlistBestQpsLarge{} QPS, so \numNlistExpLarge{} cells beat our
+default of \numNlist, which lies just below the FAISS guideline of about \numGuideLow{} to
+\numGuideHigh{} cells at this size \cite{faisswiki}. At a full scan the order reverses, from
+\numNlistFullScanQpsSmall{} to \numNlistFullScanQpsLarge{} QPS, because two costs grow with
+nlist: the centroid search, from \numCoarseUsSmall{} to \numCoarseUsLarge~\textmu s per query,
+and the cost per scanned vector, from \numVectorNsSmall{} to \numVectorNsLarge~ns as the lists
+shrink from \numListLengthSmall{} to \numListLengthLarge{} vectors, likely because each short
+list starts at a new place in memory. The guideline grows with the square root of $n$, so at
+\txtLarge{} we use \numNlistMillion{} cells and the same nprobe of \numFlatChosenNprobe{} scans
+about \numScannedLarge{} vectors instead of \numScannedSmall. The same costs explain why IVF with many probed cells is
+barely faster than the exact scan: it reads almost every vector anyway, pays for the centroid
+search, and reads the data in short, scattered pieces; at nprobe~$=$~nlist it needs
+\numNlistFullScanUsSmall{} to \numNlistFullScanUsLarge~\textmu s per query, against
+\numSiftExactUs{} for the exact scan.
+
+\paragraph{Compression} The recall of IVF+PQ saturates below one because it ranks
+candidates by approximate distances. Product quantization \cite{jegou2011pq} splits each vector
+into \numPqM{} sub-vectors and replaces each by the nearest of \numPqCentroids{} learned
+centroids, so a vector takes \numPqBytes{} bytes instead of \numVectorBytes; the distance error
+this causes does not shrink when more cells are probed, so neighbors that are closer together
+than this error stay in the wrong order. As Figure~\ref{fig:million} shows,
+IVF+PQ stops at a recall of \numMillionPqBest{} on SIFT~\txtLarge{} (\numSiftPqBest{} at
+\txtSmall). Exact re-ranking fixes the order by computing exact distances for
+\numRerankCandidates{} candidates (\numRerankFactor{} times $k$) from stored full vectors. Its
+recall is capped by IVF-Flat's at the same nprobe, because its candidates come from the same
+cells, and on clustered data it reaches exactly IVF-Flat's \numClusteredFactorBest{} at nprobe
+\numClusteredFactorNprobe. The cost is memory: the index grows from \numSiftPqMb~MB to
+\numSiftRerankMb~MB at \txtSmall, more than IVF-Flat's \numSiftFlatMb~MB, and it is no faster
+than IVF-Flat (\numSiftRerankQps{} against \numSiftFlatQps{} QPS at \txtSmall, tied at
+\txtLarge). Therefore we would accept this cost when the codes fit in RAM but the full vectors
+can stay on a slower device, since only \numRerankCandidates{} are read per query, and not when
+the full vectors fit in RAM anyway, because IVF-Flat is then simpler and just as fast.
+
+\paragraph{Graphs} HNSW is the fastest method at the target on every structured dataset,
+but it uses the most memory and has the slowest build. Each vector links to up to
+$M=\numHnswM$ neighbors (\numHnswBottomSlots{} on the bottom layer) \cite{malkov2020hnsw}, and a
+query walks greedily through the graph while keeping the efSearch best candidates. At
+\numTarget{} recall it reaches \numClusteredHnswQps{} QPS on clustered data, \numSiftHnswQps{}
+on SIFT~\txtSmall{} and \numMillionHnswQps{} on SIFT~\txtLarge{} (Figure~\ref{fig:million}).
+Its index takes \numHnswBytesPerVector{} bytes per vector: \numVectorBytes{} for the full vector
+and about \numHnswLinkBytes{} for the links, stored as \numHnswIdBytes-byte ids in fixed-size
+slots even when a slot is unused. Its build cost has the opposite shape to IVF's: there is no
+training, but every insert searches the graph built so far with \numHnswEfc{} candidates, so
+building SIFT~\txtLarge{} takes \numMillionHnswBuild~s against \numMillionFlatBuild~s for
+IVF-Flat, whose cost is mostly a k-means training on a sample. For a database with continuous
+inserts, HNSW can add vectors at any time without retraining, but each insert is expensive and
+deletions are hard; IVF inserts are cheap, but if new data drifts away from the training
+sample, the lists become unbalanced and the index must be retrained.
+
+\paragraph{Scale} Moving from \txtSmall{} to \txtLarge{} SIFT vectors changes the speed of
+every method, but not their order or their limits. At \numTarget{} recall the exact scan keeps
+\numScaleExact{} of its QPS, as expected for \numSizeFactor{} times more data, while IVF-Flat
+keeps \numScaleFlatPercent\%, re-ranked IVF+PQ \numScaleRerankPercent\% and HNSW
+\numScaleHnswPercent\% (Figure~\ref{fig:scale}). At this target HNSW scales best because a graph walk needs
+only a few more steps in a larger graph, while IVF methods scan longer lists. Three things
+change: re-ranked IVF+PQ catches up with IVF-Flat, probably because longer lists make its lookup
+tables worth their cost; at a fixed efSearch of \numHnswChosenEf, HNSW's recall falls from
+\numSiftHnswRecall{} to \numMillionHnswRecall, and the IVF+PQ plateau from \numSiftPqBest{} to
+\numMillionPqBest; and at the stricter target of \numHighTarget{} the ratios fall to
+\numScaleFlatHigh{} for IVF-Flat, \numScaleRerankHigh{} for re-ranking and \numScaleHnswHigh{}
+for HNSW. The order of the methods, the
+failure of LSH and plain IVF+PQ, and the linear cost of exact search do not change. HNSW's build
+time grows about \numHnswBuildRatio{} times. Because the \txtLarge{} results come from a single
+run, differences below about \numBetweenRunPercent\% are not conclusive.
+
+\paragraph{Comparison with published results} Our SIFT~\txtLarge{} curves are qualitatively consistent with the
+published ANN-Benchmarks results for sift-128-euclidean \cite{aumuller2020annbenchmarks}, which
+also use $k=\numK$, Euclidean distance and single-query throughput, although their absolute QPS
+reflects other hardware. Three features match. First, graph indexes such as hnswlib, FAISS's
+HNSW and NGT fill the top right of the published plot, at about ten thousand QPS or more near
+\numTarget{} recall; our HNSW, also our fastest method, reaches \numMillionHnswQps{} QPS there, the same order of
+magnitude.
+Second, faiss-ivf lies below the graph methods, as our IVF-Flat lies below our HNSW. Third, the
+tree-based FLANN \cite{muja2014scalable} and BallTree fall to a few hundred QPS near
+\numTarget{} recall, as we expect for trees in Section~\ref{sec:missing}. This shows that our harness
+reproduces the known ranking of the method families.
+
+% ---------------------------------------------------------------------------------------------
+\section{Methods not covered}
+\label{sec:missing}
+
+\paragraph{Tree-based indexes} Tree-based methods, such as kd-trees, split space into boxes and
+skip a box when its minimum distance to the query exceeds the current $k$-th distance; in
+\numD{} dimensions distances concentrate, so this bound rarely skips anything, and approximate
+versions such as the randomized kd-forests of FLANN \cite{muja2014scalable} stop after a fixed
+number of leaves. On uniform data a tree would sit next to the exact scan in panel (a); on SIFT
+we expect a curve well below IVF-Flat at high recall, as the published FLANN and BallTree curves
+show, a memory close to the raw data in panel (b), and a fast build in panel (d), since there is
+no k-means training.
+
+\paragraph{DiskANN} DiskANN \cite{subramanya2019diskann} keeps a graph similar to HNSW and the full vectors on an
+SSD, and only PQ codes in RAM; a query walks the graph with PQ distances and re-ranks exactly
+with vectors read from the SSD. In panel (b) it would reach a recall close to HNSW's with a RAM
+footprint close to IVF+PQ's, a point that none of our in-memory methods reaches; in panel (a)
+it would likely be slower than HNSW, because each step may wait for the SSD, and its build in
+panel (d) would cost at least as much as HNSW's.
+
+\paragraph{ScaNN} ScaNN \cite{guo2020scann}, like our re-ranked IVF+PQ, combines partitioning, quantization and
+re-ranking, but it trains its quantizer with an anisotropic loss, which penalizes errors that change a
+vector's score with the query more than errors that do not, so codes of the same size rank
+candidates more accurately. We would expect its curve in panel (a) above our re-ranked IVF+PQ at
+a similar memory in panel (b); in the published SIFT plot it sits among the graph methods at
+high recall. Its advantage is likely largest for inner-product search, the setting it was
+designed for.
+
+% ---------------------------------------------------------------------------------------------
+\section{Conclusion}
+\label{sec:conclusion}
+
+This benchmark shows that ANN indexes pay off only when the data has structure. On uniform data
+no method beats brute force by a meaningful margin, while on SIFT, HNSW is the fastest method at
+\numTarget{} recall at both sizes, at the cost of the most memory and the slowest build.
+Compression saves memory but caps recall unless the full vectors are kept for re-ranking, and
+LSH never reaches the target.
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{refs}
+
+\end{document}

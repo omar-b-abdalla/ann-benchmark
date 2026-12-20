@@ -1,0 +1,10 @@
+official ground truth: 10,000 queries x top-100, full 1M base; we compare top-10 for 1,000 queries
+n=100,000: ground truth cached
+  queries compared: 1000; valid prefix shorter than 10: 461
+  lists differing: 11 (other ids: 1; same ids, other order: 10); explained by ties: 11
+n=1,000,000: ground truth cached
+  queries compared: 1000; valid prefix shorter than 10: 0
+  lists differing: 62 (other ids: 6; same ids, other order: 56); explained by ties: 62
+cached ground truth (one file per training-sample size, same base and queries):
+  3 cache files gt_sift1m_n100000_q1000_k10_*.npz: ids identical = True
+  2 cache files gt_sift1m_n1000000_q1000_k10_*.npz: ids identical = True

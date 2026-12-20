@@ -1,0 +1,123 @@
+faiss 1.16.0, numpy 2.5.5, threads 1
+
+a. IndexLSH defaults and projection, d=128
+   IndexLSH(128, 256): rotate_data=True train_thresholds=False is_trained=True code_size=32 bytes
+   two new IndexLSH(128, 256) have the identical matrix: True (seed fixed at 5)
+   rows = hyperplane normals; |cos| = absolute cosine between two different rows
+   nbits  row norm min/med/max   |cos| median / max   A^T A = I
+      64  1.000/1.000/1.000      0.000 / 0.000        False
+     128  1.000/1.000/1.000      0.000 / 0.000        True
+     256  0.628/0.706/0.791      0.042 / 0.267        True
+     512  0.415/0.500/0.596      0.052 / 0.332        True
+    1024  0.283/0.354/0.412      0.056 / 0.380        True
+   reference, 1024 independent Gaussian rows: |cos| median 0.060 / max 0.425
+   256-bit rows equal the first 256 rows of the 512-bit matrix: False
+   rrot.init(7) after construction changes the matrix: True
+   rotate_data=False with nbits > d: error (Error in faiss::IndexLSH::IndexLSH(idx_t, int, bool, bool) a)
+
+b. LSH centring, n=20,000, 200 queries, recall@10
+   (a) FAISS defaults  (b) subtract the training-sample mean  (c) train_thresholds
+   uniform: |mean| = 5.66, rms distance to the mean = 3.27
+   nbits  variant  fraction of 1s per bit min/median/max   recall@10
+      64    (a)     0.000 / 0.568 / 1.000            0.0100
+      64    (b)     0.495 / 0.500 / 0.506            0.0290
+      64    (c)     0.500 / 0.500 / 0.500            0.0275
+     128    (a)     0.000 / 0.408 / 1.000            0.0260
+     128    (b)     0.495 / 0.500 / 0.505            0.0880
+     128    (c)     0.500 / 0.500 / 0.500            0.0875
+     256    (a)     0.000 / 0.502 / 1.000            0.0530
+     256    (b)     0.493 / 0.500 / 0.506            0.1590
+     256    (c)     0.500 / 0.500 / 0.500            0.1600
+     512    (a)     0.000 / 0.453 / 1.000            0.1045
+     512    (b)     0.494 / 0.500 / 0.506            0.2425
+     512    (c)     0.500 / 0.500 / 0.500            0.2420
+    1024    (a)     0.000 / 0.495 / 1.000            0.1675
+    1024    (b)     0.494 / 0.500 / 0.506            0.3535
+    1024    (c)     0.500 / 0.500 / 0.500            0.3510
+
+   clustered: |mean| = 0.85, rms distance to the mean = 15.98
+   nbits  variant  fraction of 1s per bit min/median/max   recall@10
+      64    (a)     0.451 / 0.494 / 0.540            0.2535
+      64    (b)     0.486 / 0.499 / 0.513            0.2500
+      64    (c)     0.500 / 0.500 / 0.500            0.2490
+     128    (a)     0.447 / 0.504 / 0.554            0.3755
+     128    (b)     0.484 / 0.499 / 0.516            0.3760
+     128    (c)     0.500 / 0.500 / 0.500            0.3790
+     256    (a)     0.446 / 0.500 / 0.569            0.4650
+     256    (b)     0.481 / 0.501 / 0.520            0.4625
+     256    (c)     0.500 / 0.500 / 0.500            0.4690
+     512    (a)     0.438 / 0.498 / 0.566            0.5315
+     512    (b)     0.477 / 0.500 / 0.521            0.5405
+     512    (c)     0.500 / 0.500 / 0.500            0.5375
+    1024    (a)     0.442 / 0.500 / 0.557            0.5750
+    1024    (b)     0.478 / 0.500 / 0.520            0.5810
+    1024    (c)     0.500 / 0.500 / 0.500            0.5810
+
+   sift1m: |mean| = 330.01, rms distance to the mean = 387.05
+   nbits  variant  fraction of 1s per bit min/median/max   recall@10
+      64    (a)     0.004 / 0.530 / 0.917            0.1260
+      64    (b)     0.467 / 0.501 / 0.554            0.1780
+      64    (c)     0.500 / 0.500 / 0.500            0.1720
+     128    (a)     0.003 / 0.480 / 0.991            0.2260
+     128    (b)     0.454 / 0.499 / 0.557            0.3215
+     128    (c)     0.500 / 0.500 / 0.500            0.3170
+     256    (a)     0.017 / 0.498 / 1.000            0.3600
+     256    (b)     0.443 / 0.502 / 0.553            0.4435
+     256    (c)     0.500 / 0.500 / 0.500            0.4435
+     512    (a)     0.006 / 0.457 / 0.996            0.5150
+     512    (b)     0.419 / 0.499 / 0.569            0.5520
+     512    (c)     0.500 / 0.500 / 0.500            0.5585
+    1024    (a)     0.002 / 0.492 / 1.000            0.6160
+    1024    (b)     0.424 / 0.501 / 0.568            0.6425
+    1024    (c)     0.500 / 0.500 / 0.500            0.6575
+
+c. k-means inside IndexIVFFlat
+   index.cp: niter=10 nredo=1 seed=1234 min_points_per_centroid=39 max_points_per_centroid=256
+   faiss.Clustering defaults: niter=25
+   nlist=1024, 20,000 points: stderr = 'WARNING clustering 20000 points to 1024 centroids: please provide at least 39936 training points'
+   nlist=64, 20,000 points (> 256 x 64 = 16,384): stderr = ''
+   nlist=1024, 1,000 points: error (Error in void faiss::Clustering::train_impl(idx_t, const uint8_t *, co)
+   seed 5 twice -> identical centroids: True
+   seed 5 vs seed 6 -> different centroids: True
+   seed 5, 1 vs 4 threads -> identical centroids: True (max abs difference 0.00e+00)
+   training time, 1 thread, uniform data, 10 iterations
+   nlist  train_size    points/centroid  train_seconds
+     512     20,000      39.1             0.09
+    1024     65,536      64.0             0.62
+    1024    100,000      97.7             0.92
+    4096    159,744      39.0             5.65
+    4096    262,144      64.0             9.25
+    4096  1,000,000     244.1            35.11
+    4096  1,048,576     256.0            36.89
+
+d. indexIVF_stats.ndis vs summed sizes of the probed lists, clustered n=20,000
+   nlist=128; list sizes min/median/max 83/155/234
+   nprobe  ndis (counter)  sum of probed list sizes  ndis/(nq*n)  nprobe/nlist
+        1          32,138                    32,138       0.0080        0.0078
+        4         122,967                   122,967       0.0307        0.0312
+       16         491,185                   491,185       0.1228        0.1250
+      128       4,000,000                 4,000,000       1.0000        1.0000
+
+e. D25 re-check: read-only float32 arrays (dataset arrays are read-only)
+   base writeable=False, query slice C-contiguous=True, np.ascontiguousarray(slice) is slice: True
+   IndexLSH(256, thresholds): train/add/search accepted read-only input; same ids as writable copies: True
+   IndexIVFFlat(nlist=128): train/add/search accepted read-only input; same ids as writable copies: True
+   input arrays unchanged afterwards: True
+
+f. CenteringTransform + IndexLSH (IndexPreTransform) vs Python mean subtraction
+   CenteringTransform exists; mean length 128; max |FAISS mean - training-sample mean| = 3.49e-06
+   recall@10 at 256 bits: IndexPreTransform 0.1595, Python subtraction 0.1590; identical ids: False
+
+g. Variant (a), uniform n=20,000: bits with fraction of 1s < 0.05 or > 0.95
+      64 bits: 10 below 0.05, 5 above 0.95, 15 of 64 (23.4%) almost constant
+     128 bits: 26 below 0.05, 21 above 0.95, 47 of 128 (36.7%) almost constant
+     256 bits: 44 below 0.05, 51 above 0.95, 95 of 256 (37.1%) almost constant
+     512 bits: 98 below 0.05, 79 above 0.95, 177 of 512 (34.6%) almost constant
+    1024 bits: 190 below 0.05, 170 above 0.95, 360 of 1024 (35.2%) almost constant
+
+h. LSH ceiling: rank the base by cosine, n=20,000, 200 queries, recall@10
+   dataset    centred cosine   uncentred cosine
+   uniform            0.5375             0.5655
+   clustered          0.6460             0.6480
+   sift1m             0.8315             0.9970
+

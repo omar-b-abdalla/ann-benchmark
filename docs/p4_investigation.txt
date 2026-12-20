@@ -1,0 +1,38 @@
+faiss 1.16.0, numpy 2.5.5
+
+a. IVFPQ precomputed table (L2, by_residual)
+   before train: use_precomputed_table=0, by_residual=True
+   after train: use_precomputed_table=1, table 262,144 floats = nlist*m*256 = 262,144
+   serialized 644,532 bytes; table alone would be 1,048,576 bytes, so it is not in the file; after deserialize the table has 262,144 floats
+   nlist=1024: table = 1024*16*256*4 bytes = 16.0 MB of RAM not counted by the serialized size
+   nlist=4096: table = 4096*16*256*4 bytes = 64.0 MB of RAM not counted by the serialized size
+
+c. PQ training thresholds (nlist=16 so the coarse k-means is never the limit)
+      200 points: error (Error in void faiss::Clustering::train_impl(idx_t, const uint8_t *, const Index *, Numeric)
+      300 points: trained; stderr = 'WARNING clustering 300 points to 16 centroids: please provide at least 624 training points\nWARNING clustering '
+    9,000 points: trained; stderr = 'WARNING clustering 9000 points to 256 centroids: please provide at least 9984 training points\nWARNING clusteri'
+    9,984 points: trained; stderr = ''
+   65,536 points: trained; stderr = ''
+   70,000 points: trained; stderr = ''
+   train_encoder_num_vectors() = 65,536 (PQ trains on at most this many residuals; FAISS subsamples above it)
+   our sample at n=   20,000: 20,000 points = 78 per PQ centroid
+   our sample at n=  100,000: 65,536 points = 256 per PQ centroid
+   our sample at n=1,000,000: 262,144 points = 1024 per PQ centroid
+
+d. Coarse centroids: IVFPQ vs IVFFlat, clustered n=20,000, same sample and seed
+   nlist=512: identical centroids True, max abs difference 0.00e+00; niter IVFFlat 10, IVFPQ 10, PQ 25
+
+e. HNSW storage, M=32, uniform n=20,000
+   link slots per level: level 0 64, level 1 32, level 2 32
+   neighbors dtype int32 (4 bytes per link); 1,300,576 slots, 26.6% unused (-1)
+   nodes above level 0: 0.0314 (expected 1/M = 0.0312); max level 3
+   serialized 15,682,530 bytes = 784.1 per vector: vector 512 + level-0 links 256 + upper links 4.1 + offsets 8 + level 4 = 784.1
+
+f. HNSW defaults and efSearch < k
+   efConstruction=40, efSearch=16
+   efSearch=1, k=10: all 10 results filled: True (consistent with ef = max(efSearch, k))
+
+g. HNSW determinism, uniform n=20,000, M=32
+   4 threads run 1 vs 4 threads, run 2: identical neighbor arrays True
+   4 threads run 1 vs 1 thread: identical neighbor arrays True
+

@@ -1,0 +1,41 @@
+base     whole numbers: True  min 0  max 218  max squared norm 261,482  (2^24 = 16,777,216; ratio 0.016)
+queries  whole numbers: True  min 0  max 184  max squared norm 261,258  (2^24 = 16,777,216; ratio 0.016)
+
+subsets of 100,000, first 200 queries, k=10:
+first 100k   mean norm   508.65  ratio/1st median 2.566 [p10 2.060, p90 4.416]  ratio/10th median 2.154 [p10 1.829, p90 2.833]
+random 100k  mean norm   508.64  ratio/1st median 2.416 [p10 2.018, p90 3.322]  ratio/10th median 2.150 [p10 1.810, p90 2.788]
+
+where each query's official nearest neighbour lies:
+queries     base block start:    0k  100k  200k  300k  400k  500k  600k  700k  800k  900k   median NN dist
+    0-999                       273    76    62    67    89    87    85    78   104    79      199.1
+ 1000-1999                      135   188    86    80   100   102    63    68    89    89      202.6
+ 2000-2999                       93    64   168   223    75    72    77    65    80    83      196.9
+ 3000-3999                      101    67    75   168   176    90   100    77    70    76      193.3
+ 4000-4999                       98    63    94    75   225   178    82    59    59    67      190.1
+ 5000-5999                       91    58    77    85    93   138   152   110    94   102      197.1
+ 6000-6999                       65    56    74    42    85    68   368    95    71    76      181.3
+ 7000-7999                       77    80    59    81    85    88    78   280    82    90      196.5
+ 8000-8999                       86    67    74    67    88    81    66    86   278   107      190.2
+ 9000-9999                       70    74    63    65    83    76    75    89    97   308      197.6
+
+first 100 queries: 83 distinct disagreeing id pairs, 63 of them identical base vectors
+  not identical: ids 8011 and 484291 differ in 94 of 128 values
+  not identical: ids 29960 and 815305 differ in 70 of 128 values
+  not identical: ids 53860 and 188839 differ in 83 of 128 values
+  not identical: ids 67875 and 220473 differ in 121 of 128 values
+  not identical: ids 154522 and 279569 differ in 124 of 128 values
+  not identical: ids 175407 and 953387 differ in 107 of 128 values
+  not identical: ids 344579 and 468112 differ in 87 of 128 values
+  not identical: ids 394034 and 840298 differ in 115 of 128 values
+  not identical: ids 432438 and 919634 differ in 118 of 128 values
+  not identical: ids 460593 and 821918 differ in 115 of 128 values
+  not identical: ids 466857 and 699988 differ in 126 of 128 values
+  not identical: ids 467158 and 492732 differ in 112 of 128 values
+  not identical: ids 475704 and 775270 differ in 69 of 128 values
+  not identical: ids 516908 and 919497 differ in 101 of 128 values
+  not identical: ids 682539 and 809562 differ in 121 of 128 values
+  not identical: ids 690271 and 947282 differ in 117 of 128 values
+  not identical: ids 713307 and 807844 differ in 98 of 128 values
+  not identical: ids 713978 and 784788 differ in 110 of 128 values
+  not identical: ids 845923 and 977550 differ in 92 of 128 values
+  not identical: ids 912148 and 912689 differ in 115 of 128 values

@@ -1,0 +1,17 @@
+clustered n=100,000, nlist=1024, nprobe=32, m=16, 1,000 queries, 1 thread
+one-vector index: list sizes min 1, max 1; full index: 3,101 codes scanned per query on average
+
+raw timings, us per query (median of 5 passes)
+   quantizer.search, nprobe=1 / 32          9.17 /    13.73
+   one-vector IVF+PQ, nprobe=1 / 32        23.52 /    43.34
+   IVF+PQ, nprobe=32                       56.13
+   IVF+PQ+rerank, nprobe=32, factor 10     76.65
+   IVF-Flat, nprobe=32 (reference)         56.14
+
+split of IVF+PQ+rerank, us per query
+   (a) coarse search (incl. one Python call)               13.73   17.9%
+       per-query table init                                13.86   18.1%
+   (b) per-list work, 32 lists x 0.49 us                   15.74   20.5%
+   (c) scanning 3,101 codes (4.12 ns each)                 12.79   16.7%
+   (d) re-ranking 100 candidates                           20.52   26.8%
+   total                                                   76.65

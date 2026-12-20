@@ -1,0 +1,4 @@
+distance ratio = mean distance to all base vectors / distance to a neighbor; n=100,000, median [p10, p90] over queries
+uniform    queries 1,000, k=10, ground truth cached: 1st neighbor 1.279 [1.257, 1.310]  k-th neighbor 1.229 [1.222, 1.238]
+clustered  queries 1,000, k=10, ground truth cached: 1st neighbor 2.806 [2.491, 3.306]  k-th neighbor 2.331 [2.164, 2.523]
+sift1m     queries 1,000, k=10, ground truth cached: 1st neighbor 2.431 [1.972, 3.507]  k-th neighbor 2.139 [1.789, 2.807]

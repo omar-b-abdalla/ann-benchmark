@@ -1,0 +1,40 @@
+P2 measurements (2026-11-29 19:37), Apple M3, 1 thread
+
+a. memory_bytes() of the exact scan, n=20,000, d=128
+   total 10,240,045 bytes; vectors 10,240,000; header = total - vectors = 45 bytes (expected < 100)
+
+b. Python call overhead: one search call on an index holding one vector
+   raw index.search     1.55 us per call (best of 5 x 20,000 calls)
+   AnnMethod.search     1.55 us per call (best of 5 x 20,000 calls)
+   (both include one lambda call; the difference is what AnnMethod.search adds)
+
+c. Calibration, n=20,000, 1 thread, 1000 queries: FAISS flat vs NumPy float32
+   single FAISS     6,577 QPS (cpu/wall 1.00)  NumPy     4,338 QPS (cpu/wall 1.00)  FAISS/NumPy  1.52  ids equal 0.9998
+   batch  FAISS    71,414 QPS (cpu/wall 1.00)  NumPy     6,630 QPS (cpu/wall 1.00)  FAISS/NumPy 10.77  ids equal 1.0000
+
+d. BLAS ceiling test, FAISS flat, 1 thread, n=20,000; one P-core NEON ceiling 32 flops/cycle x 4.05 GHz = 129.6 GFLOP/s
+   single, 1000 q:     6,587 QPS  cpu/wall 1.00    33.7 GFLOP/s = 0.26 x ceiling
+   batch,   200 q:     6,704 QPS  cpu/wall 1.00    34.3 GFLOP/s = 0.26 x ceiling
+   batch,  1000 q:    71,543 QPS  cpu/wall 1.00   366.3 GFLOP/s = 2.83 x ceiling
+   batch with nq*d >= 128,000 takes FAISS's BLAS path (data reuse plus AMX); a rate above the NEON ceiling at cpu/wall ~1 shows AMX is involved, not how much of the speed-up it explains
+
+e. Single-mode exact scan at n=100,000 (uniform, 1000 queries, 1 thread)
+   QPS 1,130 [865, 1,193]  recall 1.0000  cpu/wall 0.97  -> 0.885 ms/query
+   projected at 1M (cost linear in n): 8.85 ms/query; one pass of 1000 queries ~8.8 s. D24 threshold is 20 ms/query: no need to revisit
+
+f. Batch FAISS cpu/wall, 1 thread, n=20,000: short passes vs passes of >= 1 s
+   short: 20 passes of one 1000-query call, each ~14.1 ms; cpu/wall min 0.97, median 1.00, max 1.00
+   long:  5 passes of 80 calls of 1000 queries, each ~1.12 s; cpu/wall 0.99, 1.00, 1.00, 0.90, 0.96; QPS 71,570
+   long:  5 passes of one call of 80,000 queries, each ~1.16 s; cpu/wall 1.00, 0.99, 1.00, 0.99, 0.94; QPS 68,730
+
+g. NumPy batch time split, 1000 queries, n=20,000, 1 thread (median of 5 runs)
+   matrix product Q @ B^T              5.27 ms  ( 3.3%)
+   norm additions (2 temporaries)      7.33 ms  ( 4.7%)
+   argpartition (top-k per row)      144.83 ms  (91.9%)
+   sort the k winners                  0.11 ms  ( 0.1%)
+   total 157.55 ms = 6,347 QPS; the product alone runs at 971.0 GFLOP/s; each (1000 x 20,000) float32 array is 80 MB
+
+h. Single-mode ids where FAISS and NumPy disagree (n=20,000, 1000 queries, k=10)
+   2 of 10,000 entries differ
+   query  277 rank 8: FAISS id 17555 d^2=15.7295736  NumPy id  3477 d^2=15.7295769  gap 3.3e-06 (2.1e-07 relative)
+   query  277 rank 9: FAISS id  3477 d^2=15.7295769  NumPy id 17555 d^2=15.7295736  gap 3.3e-06 (2.1e-07 relative)

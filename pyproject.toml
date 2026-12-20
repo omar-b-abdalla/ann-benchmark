@@ -1,0 +1,50 @@
+[project]
+name = "annbench"
+version = "0.1.0"
+description = "CS245 benchmark of approximate nearest neighbor indexes"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "faiss-cpu>=1.16.0",
+    "matplotlib>=3.11.2",
+    "numpy>=2.4.6",
+]
+
+[project.scripts]
+benchmark = "annbench.cli:main"
+benchmark-plot = "annbench.cli:plot_main"
+benchmark-merge = "annbench.cli:merge_main"
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+# The package lives at ./annbench, not ./src/annbench.
+module-root = ""
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "D"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["D"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.uv]
+# Use only interpreters installed by uv, never Homebrew, pyenv or conda ones.
+python-preference = "only-managed"
